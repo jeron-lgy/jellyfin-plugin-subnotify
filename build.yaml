@@ -1,0 +1,22 @@
+---
+name: "Jellyfin SubNotify"
+guid: "f171de1e-4bc4-4e12-9f95-4579284c5095"
+version: "0.2.0.1"
+targetAbi: "10.11.11.0"
+framework: "net9.0"
+overview: "订阅通知增强：用户级演员、媒体库和标签订阅。"
+description: >
+  Beta 1 preview for Jellyfin SubNotify. Subscription writes are permission-gated;
+  Generic Webhook, Feishu Webhook, ServerChan, PushPlus, WxPusher and self-hosted ntfy delivery are
+  enabled through protected per-user channels. WxPusher uses administrator-owned QR pairing; ntfy
+  uses one encrypted write-only publisher token and random per-user capability topics. The Web enhancer provides user subscription,
+  declarative channel, advanced editing and administrator diagnostics UI.
+category: "Notifications"
+owner: "jeron-lgy"
+artifacts:
+- "Jellyfin.Plugin.Subscriptions.dll"
+changelog: >
+  Beta 1 adds permission-scoped actor, tag and library subscriptions; durable ItemAdded recovery;
+  delivery history and retry; Generic Webhook, Feishu, ServerChan, PushPlus, WxPusher and self-hosted
+  ntfy channels; standard/private notification modes; classified subscription management; bulk channel
+  routing; plugin-owned persistent encryption keys; and fail-closed Web enhancer install and uninstall restore.

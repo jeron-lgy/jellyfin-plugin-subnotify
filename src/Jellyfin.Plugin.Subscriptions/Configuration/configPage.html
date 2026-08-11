@@ -1,0 +1,453 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <title>Jellyfin SubNotify</title>
+</head>
+<body>
+    <div data-role="page" class="page type-interior pluginConfigurationPage" id="subscriptionConfigurationPage">
+        <div data-role="content">
+            <div class="content-primary">
+                <form id="subscriptionConfigurationForm">
+                    <h2>Jellyfin SubNotify</h2>
+                    <p><strong>订阅通知增强</strong> · 面向 Jellyfin Server/Web 10.11.11 的用户级演员、媒体库和标签订阅。</p>
+
+                    <div class="verticalSection">
+                        <h3>功能开关</h3>
+                        <label class="checkboxContainer">
+                            <input is="emby-checkbox" type="checkbox" id="subscriptionEnabled" />
+                            <span>启用用户订阅、事件匹配和通知投递</span>
+                        </label>
+                        <label class="checkboxContainer">
+                            <input is="emby-checkbox" type="checkbox" id="enableWebEnhancer" />
+                            <span>启用 Jellyfin Web 增强界面</span>
+                        </label>
+                        <div class="fieldDescription">关闭 Web 增强界面后，插件只会在当前 Web 文件与备份均通过精确哈希校验时恢复原始 index.html。</div>
+                    </div>
+
+                    <div class="verticalSection">
+                        <h3>用户权限</h3>
+                        <label class="checkboxContainer">
+                            <input is="emby-checkbox" type="checkbox" id="allowAllAuthorizedUsers" />
+                            <span>允许所有能够访问相应媒体的 Jellyfin 用户</span>
+                        </label>
+                        <div class="inputContainer">
+                            <label class="inputLabel inputLabelUnfocused" for="allowedUserIds">仅允许的用户 ID（每行一个）</label>
+                            <textarea is="emby-textarea" id="allowedUserIds" rows="4"></textarea>
+                            <div class="fieldDescription">仅在关闭“允许所有用户”时使用；每次创建和更新仍会重新检查媒体访问权限。</div>
+                        </div>
+                        <div class="inputContainer">
+                            <div class="inputLabel">允许的订阅目标</div>
+                            <label class="checkboxContainer"><input is="emby-checkbox" type="checkbox" class="allowedTarget" value="0" /><span>演员</span></label>
+                            <label class="checkboxContainer"><input is="emby-checkbox" type="checkbox" class="allowedTarget" value="1" /><span>媒体库</span></label>
+                            <label class="checkboxContainer"><input is="emby-checkbox" type="checkbox" class="allowedTarget" value="2" /><span>标签</span></label>
+                        </div>
+                    </div>
+
+                    <div class="verticalSection">
+                        <h3>处理与限制</h3>
+                        <div class="inputContainer">
+                            <label class="inputLabel inputLabelUnfocused" for="maxSubscriptionsPerUser">每用户最大订阅数</label>
+                            <input is="emby-input" type="number" min="1" max="10000" id="maxSubscriptionsPerUser" required />
+                        </div>
+                        <div class="inputContainer">
+                            <label class="inputLabel inputLabelUnfocused" for="metadataDelaySeconds">元数据等待时间（秒）</label>
+                            <input is="emby-input" type="number" min="0" max="3600" id="metadataDelaySeconds" required />
+                        </div>
+                        <div class="inputContainer">
+                            <label class="inputLabel inputLabelUnfocused" for="maxMetadataAttempts">元数据最大解析次数</label>
+                            <input is="emby-input" type="number" min="1" max="12" id="maxMetadataAttempts" required />
+                            <div class="fieldDescription">首次等待后若元数据尚未完成，将按 30 秒起的指数退避自动补偿。</div>
+                        </div>
+                        <div class="inputContainer">
+                            <label class="inputLabel inputLabelUnfocused" for="batchWindowSeconds">通知聚合窗口（秒）</label>
+                            <input is="emby-input" type="number" min="0" max="3600" id="batchWindowSeconds" required />
+                        </div>
+                        <div class="inputContainer">
+                            <label class="inputLabel inputLabelUnfocused" for="maxDeliveryAttempts">最大投递次数</label>
+                            <input is="emby-input" type="number" min="1" max="20" id="maxDeliveryAttempts" required />
+                        </div>
+                        <div class="inputContainer">
+                            <label class="inputLabel inputLabelUnfocused" for="webRootPath">Jellyfin Web 根目录覆盖（可选）</label>
+                            <input is="emby-input" type="text" id="webRootPath" autocomplete="off" />
+                            <div class="fieldDescription">通常保持为空，由插件自动发现。修改错误会使增强器安全地保持未安装状态。</div>
+                        </div>
+                    </div>
+
+                    <button is="emby-button" type="submit" class="raised button-submit block emby-button"><span>保存</span></button>
+                </form>
+
+                <div class="verticalSection">
+                    <h3>WxPusher 标准应用</h3>
+                    <p id="wxPusherIntegrationStatus">正在读取…</p>
+                    <div class="inputContainer">
+                        <label class="inputLabel inputLabelUnfocused" for="wxPusherAppToken">appToken</label>
+                        <input is="emby-input" type="password" id="wxPusherAppToken" autocomplete="new-password" placeholder="AT_..." />
+                        <div class="fieldDescription">请先在 WxPusher 管理后台创建“Jellyfin 通知机器人”标准应用。appToken 使用插件自有持久化密钥环加密保存，页面和 API 均不回显；留空不会修改现有凭据。</div>
+                    </div>
+                    <button is="emby-button" type="button" class="raised emby-button" id="saveWxPusherIntegration"><span>保存或轮换 appToken</span></button>
+                    <button is="emby-button" type="button" class="raised emby-button" id="deleteWxPusherIntegration"><span>移除 WxPusher 集成</span></button>
+                    <div class="fieldDescription">移除后现有用户渠道与历史记录仍保留，但会停止投递并要求管理员重新配置。更换为另一个 WxPusher 应用时，用户应重新扫码绑定。</div>
+                </div>
+
+                <div class="verticalSection">
+                    <h3>ntfy 自建推送</h3>
+                    <p id="ntfyIntegrationStatus">正在读取…</p>
+                    <div class="inputContainer">
+                        <label class="inputLabel inputLabelUnfocused" for="ntfyBaseUrl">公开 HTTPS 地址</label>
+                        <input is="emby-input" type="url" id="ntfyBaseUrl" autocomplete="url" placeholder="https://push.example.com" />
+                        <div class="fieldDescription">必须是手机能够访问的 ntfy 根地址，不支持子路径。反向代理需要启用 WebSocket，并在 ntfy 设置 behind-proxy。</div>
+                    </div>
+                    <div class="inputContainer">
+                        <label class="inputLabel inputLabelUnfocused" for="ntfyAccessToken">发布账号 Access Token</label>
+                        <input is="emby-input" type="text" id="ntfyAccessToken" autocomplete="off" spellcheck="false" placeholder="tk_..." />
+                        <div class="fieldDescription">请使用仅对 jfs-* 拥有 write-only 权限的普通账号 Token。Token 在服务端加密保存，并仅向已提升权限的管理员页面明文回填；匿名用户应只拥有 jfs-* 的 read-only 权限。</div>
+                    </div>
+                    <div class="inputContainer">
+                        <label class="inputLabel inputLabelUnfocused" for="ntfyAndroidDownloadUrl">Android 安装地址</label>
+                        <input is="emby-input" type="url" id="ntfyAndroidDownloadUrl" autocomplete="url" placeholder="https://push.example.com/download/ntfy-android.apk" />
+                        <div class="fieldDescription">普通用户的 Android 下载二维码将指向此 HTTPS 地址。留空时默认使用 ntfy 根地址下的 /download/ntfy-android.apk。</div>
+                    </div>
+                    <div class="inputContainer">
+                        <label class="inputLabel inputLabelUnfocused" for="ntfyIosDownloadUrl">iPhone 安装地址</label>
+                        <input is="emby-input" type="url" id="ntfyIosDownloadUrl" autocomplete="url" placeholder="https://apps.apple.com/cn/app/ntfy/id1625396347" />
+                        <div class="fieldDescription">普通用户的 iPhone 二维码将指向此 HTTPS 地址；默认使用 ntfy 中国区 App Store 页面。</div>
+                    </div>
+                    <button is="emby-button" type="button" class="raised emby-button" id="saveNtfyIntegration"><span>保存或轮换 ntfy 配置</span></button>
+                    <button is="emby-button" type="button" class="raised emby-button" id="deleteNtfyIntegration"><span>移除 ntfy 集成</span></button>
+                    <div class="fieldDescription">轮换 Token 不影响现有用户；更换服务器地址后，现有 ntfy 渠道会停止投递并提示用户重新开通，避免误投到另一台服务器。</div>
+                </div>
+
+                <div class="verticalSection">
+                    <h3>运行诊断</h3>
+                    <p id="subscriptionDiagnosticsSummary">正在读取…</p>
+                    <pre id="subscriptionDiagnostics" style="white-space:pre-wrap;overflow-wrap:anywhere;background:rgba(0,0,0,.2);padding:1em;border-radius:.25em"></pre>
+                    <button is="emby-button" type="button" class="raised emby-button" id="refreshSubscriptionDiagnostics"><span>刷新诊断</span></button>
+                    <div class="fieldDescription">这里只显示聚合计数、兼容状态和哈希前缀，不显示用户、媒体、Webhook URL、凭据或通知正文。</div>
+                </div>
+
+                <div class="verticalSection">
+                    <h3>准备卸载</h3>
+                    <p id="prepareUninstallStatus">尚未执行。卸载前请先安全恢复 Jellyfin Web 原始文件。</p>
+                    <button is="emby-button" type="button" class="raised emby-button" id="prepareUninstall"><span>准备卸载</span></button>
+                    <div class="fieldDescription">该操作只恢复 Jellyfin Web 的 index.html，不删除订阅数据库、插件密钥或配置。显示“可以安全卸载”后，再从插件目录或插件仓库卸载并重启 Jellyfin。</div>
+                </div>
+            </div>
+        </div>
+
+        <script type="text/javascript">
+            (() => {
+                'use strict';
+                const pluginId = 'f171de1e-4bc4-4e12-9f95-4579284c5095';
+                const page = document.getElementById('subscriptionConfigurationPage');
+                const form = document.getElementById('subscriptionConfigurationForm');
+                const value = (config, name, fallback) => config[name] ?? config[name.charAt(0).toLowerCase() + name.slice(1)] ?? fallback;
+                const asNumber = (input, minimum, maximum) => Math.min(maximum, Math.max(minimum, Number(input.value)));
+                const enumValue = (item) => {
+                    const names = { Actor: 0, Library: 1, Tag: 2 };
+                    return typeof item === 'string' && Object.hasOwn(names, item) ? names[item] : Number(item);
+                };
+
+                async function loadConfiguration() {
+                    Dashboard.showLoadingMsg();
+                    try {
+                        const config = await ApiClient.getPluginConfiguration(pluginId);
+                        page.querySelector('#subscriptionEnabled').checked = Boolean(value(config, 'Enabled', true));
+                        page.querySelector('#enableWebEnhancer').checked = Boolean(value(config, 'EnableWebEnhancer', true));
+                        page.querySelector('#allowAllAuthorizedUsers').checked = Boolean(value(config, 'AllowAllAuthorizedUsers', true));
+                        page.querySelector('#allowedUserIds').value = (value(config, 'AllowedUserIds', []) || []).join('\n');
+                        const allowedTargets = new Set((value(config, 'AllowedTargetTypes', [0, 1, 2]) || []).map(enumValue));
+                        for (const checkbox of page.querySelectorAll('.allowedTarget')) {
+                            checkbox.checked = allowedTargets.has(Number(checkbox.value));
+                        }
+                        page.querySelector('#maxSubscriptionsPerUser').value = value(config, 'MaxSubscriptionsPerUser', 250);
+                        page.querySelector('#metadataDelaySeconds').value = value(config, 'MetadataDelaySeconds', 45);
+                        page.querySelector('#maxMetadataAttempts').value = value(config, 'MaxMetadataAttempts', 6);
+                        page.querySelector('#batchWindowSeconds').value = value(config, 'BatchWindowSeconds', 60);
+                        page.querySelector('#maxDeliveryAttempts').value = value(config, 'MaxDeliveryAttempts', 3);
+                        page.querySelector('#webRootPath').value = value(config, 'WebRootPath', '');
+                    } finally {
+                        Dashboard.hideLoadingMsg();
+                    }
+                }
+
+                async function saveConfiguration(event) {
+                    event.preventDefault();
+                    Dashboard.showLoadingMsg();
+                    try {
+                        const config = await ApiClient.getPluginConfiguration(pluginId);
+                        config.Enabled = page.querySelector('#subscriptionEnabled').checked;
+                        config.EnableWebEnhancer = page.querySelector('#enableWebEnhancer').checked;
+                        config.AllowAllAuthorizedUsers = page.querySelector('#allowAllAuthorizedUsers').checked;
+                        config.AllowedUserIds = page.querySelector('#allowedUserIds').value
+                            .split(/\r?\n|,/).map((item) => item.trim()).filter(Boolean);
+                        config.AllowedTargetTypes = [...page.querySelectorAll('.allowedTarget:checked')].map((item) => Number(item.value));
+                        config.AllowedProviders = ['generic_webhook', 'feishu_webhook', 'serverchan', 'pushplus', 'wxpusher', 'ntfy'];
+                        config.MaxSubscriptionsPerUser = asNumber(page.querySelector('#maxSubscriptionsPerUser'), 1, 10000);
+                        config.MetadataDelaySeconds = asNumber(page.querySelector('#metadataDelaySeconds'), 0, 3600);
+                        config.MaxMetadataAttempts = asNumber(page.querySelector('#maxMetadataAttempts'), 1, 12);
+                        config.BatchWindowSeconds = asNumber(page.querySelector('#batchWindowSeconds'), 0, 3600);
+                        config.MaxDeliveryAttempts = asNumber(page.querySelector('#maxDeliveryAttempts'), 1, 20);
+                        config.WebRootPath = page.querySelector('#webRootPath').value.trim();
+                        const result = await ApiClient.updatePluginConfiguration(pluginId, config);
+                        Dashboard.processPluginConfigurationUpdateResult(result);
+                        await loadDiagnostics();
+                    } finally {
+                        Dashboard.hideLoadingMsg();
+                    }
+                }
+
+                async function loadDiagnostics() {
+                    const summary = page.querySelector('#subscriptionDiagnosticsSummary');
+                    const output = page.querySelector('#subscriptionDiagnostics');
+                    summary.textContent = '正在读取…';
+                    output.textContent = '';
+                    try {
+                        const data = await ApiClient.ajax({
+                            type: 'GET',
+                            url: ApiClient.getUrl('Subscriptions/Admin/Diagnostics'),
+                            dataType: 'json'
+                        });
+                        const get = (name, fallback) => value(data, name, fallback);
+                        const recentEvents = get('RecentEvents', []);
+                        const eventLines = recentEvents.map((item) => {
+                            const field = (name, fallback) => value(item, name, fallback);
+                            return new Date(field('CollectedAt', 0)).toLocaleString()
+                                + ' · ' + field('MediaKind', '-')
+                                + ' · ' + field('Status', '-')
+                                + ' · 尝试 ' + field('AttemptCount', 0)
+                                + ' · ' + (field('OutcomeCode', '-') || '-');
+                        });
+                        summary.textContent = get('WebEnhancerInstalled', false) ? '后端与 Web 增强器已连接' : '后端可用，Web 增强器未安装';
+                        output.textContent = [
+                            '兼容目标：' + get('CompatibilityTarget', '-'),
+                            '插件启用：' + (get('Enabled', false) ? '是' : '否'),
+                            'Web 增强：' + get('WebEnhancerStatus', '-') + '（哈希 ' + (get('WebIndexHashPrefix', '-') || '-') + '）',
+                            '订阅：' + get('EnabledSubscriptionCount', 0) + ' 已启用 / ' + get('SubscriptionCount', 0) + ' 总计',
+                            '渠道：' + get('EnabledChannelCount', 0) + ' 已启用 / ' + get('ChannelCount', 0) + ' 总计',
+                            '投递：' + get('DeliveryCount', 0) + ' 总计，' + get('DueDeliveryCount', 0) + ' 待处理',
+                            '投递状态：' + JSON.stringify(get('DeliveriesByStatus', {})),
+                            '事件：' + get('EventCount', 0) + ' 总计，' + get('DueEventCount', 0) + ' 待处理',
+                            '事件状态：' + JSON.stringify(get('EventsByStatus', {})),
+                            '可用提供方：' + (get('ImplementedProviders', []).join(', ') || '-'),
+                            '',
+                            '最近处理事件（不含媒体或用户标识）：',
+                            ...(eventLines.length ? eventLines : ['-'])
+                        ].join('\n');
+                    } catch {
+                        summary.textContent = '诊断读取失败；请确认当前账号具有管理员权限。';
+                    }
+                }
+
+                async function loadWxPusherIntegration() {
+                    const status = page.querySelector('#wxPusherIntegrationStatus');
+                    const input = page.querySelector('#wxPusherAppToken');
+                    input.value = '';
+                    try {
+                        const data = await ApiClient.ajax({
+                            type: 'GET',
+                            url: ApiClient.getUrl('Subscriptions/Admin/Providers/WxPusher'),
+                            dataType: 'json'
+                        });
+                        const configured = Boolean(value(data, 'Configured', false));
+                        const hint = value(data, 'ConfigHint', '') || '';
+                        const updatedAt = value(data, 'UpdatedAt', null);
+                        status.textContent = configured
+                            ? '已配置：' + hint + (updatedAt ? ' · 更新于 ' + new Date(updatedAt).toLocaleString() : '')
+                            : '尚未配置；普通用户暂时不能添加 WxPusher 渠道。';
+                    } catch {
+                        status.textContent = 'WxPusher 集成状态读取失败。';
+                    }
+                }
+
+                async function saveWxPusherIntegration() {
+                    const input = page.querySelector('#wxPusherAppToken');
+                    const appToken = input.value.trim();
+                    if (!appToken) {
+                        page.querySelector('#wxPusherIntegrationStatus').textContent = '请输入新的 appToken；留空不会覆盖现有凭据。';
+                        return;
+                    }
+
+                    Dashboard.showLoadingMsg();
+                    try {
+                        await ApiClient.ajax({
+                            type: 'PUT',
+                            url: ApiClient.getUrl('Subscriptions/Admin/Providers/WxPusher'),
+                            contentType: 'application/json',
+                            dataType: 'json',
+                            data: JSON.stringify({ appToken })
+                        });
+                        await loadWxPusherIntegration();
+                    } catch {
+                        page.querySelector('#wxPusherIntegrationStatus').textContent = '保存失败；请确认 appToken 以 AT_ 开头且当前账号具有管理员权限。';
+                    } finally {
+                        input.value = '';
+                        Dashboard.hideLoadingMsg();
+                    }
+                }
+
+                async function deleteWxPusherIntegration() {
+                    if (!window.confirm('移除服务器级 WxPusher appToken？现有用户渠道将停止投递，直到重新配置。')) {
+                        return;
+                    }
+
+                    Dashboard.showLoadingMsg();
+                    try {
+                        await ApiClient.ajax({
+                            type: 'DELETE',
+                            url: ApiClient.getUrl('Subscriptions/Admin/Providers/WxPusher')
+                        });
+                        await loadWxPusherIntegration();
+                    } catch {
+                        page.querySelector('#wxPusherIntegrationStatus').textContent = '移除失败；请确认当前账号具有管理员权限。';
+                    } finally {
+                        Dashboard.hideLoadingMsg();
+                    }
+                }
+
+                async function loadNtfyIntegration() {
+                    const status = page.querySelector('#ntfyIntegrationStatus');
+                    const baseUrlInput = page.querySelector('#ntfyBaseUrl');
+                    const tokenInput = page.querySelector('#ntfyAccessToken');
+                    const androidDownloadUrlInput = page.querySelector('#ntfyAndroidDownloadUrl');
+                    const iosDownloadUrlInput = page.querySelector('#ntfyIosDownloadUrl');
+                    try {
+                        const data = await ApiClient.ajax({
+                            type: 'GET',
+                            url: ApiClient.getUrl('Subscriptions/Admin/Providers/Ntfy'),
+                            dataType: 'json'
+                        });
+                        const configured = Boolean(value(data, 'Configured', false));
+                        const baseUrl = value(data, 'BaseUrl', '') || '';
+                        const accessToken = value(data, 'AccessToken', '') || '';
+                        const androidDownloadUrl = value(data, 'AndroidDownloadUrl', '') || '';
+                        const iosDownloadUrl = value(data, 'IosDownloadUrl', '') || '';
+                        const hint = value(data, 'ConfigHint', '') || '';
+                        const updatedAt = value(data, 'UpdatedAt', null);
+                        baseUrlInput.value = baseUrl;
+                        tokenInput.value = accessToken;
+                        androidDownloadUrlInput.value = androidDownloadUrl;
+                        iosDownloadUrlInput.value = iosDownloadUrl;
+                        status.textContent = configured
+                            ? '已配置：' + hint + (updatedAt ? ' · 更新于 ' + new Date(updatedAt).toLocaleString() : '')
+                            : '尚未配置；普通用户暂时不能添加 ntfy 渠道。';
+                    } catch {
+                        status.textContent = 'ntfy 集成状态读取失败。';
+                    }
+                }
+
+                async function saveNtfyIntegration() {
+                    const baseUrlInput = page.querySelector('#ntfyBaseUrl');
+                    const tokenInput = page.querySelector('#ntfyAccessToken');
+                    const androidDownloadUrlInput = page.querySelector('#ntfyAndroidDownloadUrl');
+                    const iosDownloadUrlInput = page.querySelector('#ntfyIosDownloadUrl');
+                    const baseUrl = baseUrlInput.value.trim();
+                    const accessToken = tokenInput.value.trim();
+                    const androidDownloadUrl = androidDownloadUrlInput.value.trim();
+                    const iosDownloadUrl = iosDownloadUrlInput.value.trim();
+                    if (!baseUrl || !accessToken) {
+                        page.querySelector('#ntfyIntegrationStatus').textContent = '保存时需要同时填写 HTTPS 根地址和新的发布 Token。';
+                        return;
+                    }
+
+                    Dashboard.showLoadingMsg();
+                    try {
+                        await ApiClient.ajax({
+                            type: 'PUT',
+                            url: ApiClient.getUrl('Subscriptions/Admin/Providers/Ntfy'),
+                            contentType: 'application/json',
+                            dataType: 'json',
+                            data: JSON.stringify({
+                                baseUrl,
+                                accessToken,
+                                androidDownloadUrl: androidDownloadUrl || null,
+                                iosDownloadUrl: iosDownloadUrl || null
+                            })
+                        });
+                        await loadNtfyIntegration();
+                    } catch {
+                        page.querySelector('#ntfyIntegrationStatus').textContent = '保存失败；请确认服务器与安装地址均为 HTTPS，Token 是完整的 tk_ Access Token。';
+                    } finally {
+                        Dashboard.hideLoadingMsg();
+                    }
+                }
+
+                async function deleteNtfyIntegration() {
+                    if (!window.confirm('移除服务器级 ntfy 配置？现有用户渠道与历史记录会保留，但停止投递。')) {
+                        return;
+                    }
+
+                    Dashboard.showLoadingMsg();
+                    try {
+                        await ApiClient.ajax({
+                            type: 'DELETE',
+                            url: ApiClient.getUrl('Subscriptions/Admin/Providers/Ntfy')
+                        });
+                        await loadNtfyIntegration();
+                    } catch {
+                        page.querySelector('#ntfyIntegrationStatus').textContent = '移除失败；请确认当前账号具有管理员权限。';
+                    } finally {
+                        Dashboard.hideLoadingMsg();
+                    }
+                }
+
+                function prepareUninstallMessage(status, hashPrefix) {
+                    const suffix = hashPrefix ? '（哈希 ' + hashPrefix + '）' : '';
+                    const messages = {
+                        restored: '已恢复，可以安全卸载。',
+                        already_restored: '无需恢复，可以安全卸载。',
+                        restore_backup_not_found: '被阻断：原始 index.html 备份缺失，请勿卸载。',
+                        restore_blocked_invalid_backup: '被阻断：原始备份哈希不匹配，请勿卸载。',
+                        restore_blocked_modified_index: '被阻断：当前 index.html 已被其他组件修改，请勿卸载。',
+                        restore_verification_failed: '被阻断：临时恢复文件校验失败，请勿卸载。',
+                        restore_web_root_not_configured: '被阻断：未找到 Jellyfin Web 根目录，请勿卸载。',
+                        restore_index_not_found: '被阻断：未找到 Jellyfin Web index.html，请勿卸载。',
+                        prepare_uninstall_configuration_unavailable: '被阻断：插件配置尚不可用，请勿卸载。',
+                        restore_failed: '被阻断：恢复过程发生文件错误，请查看 Jellyfin 日志。'
+                    };
+                    return (messages[status] || '被阻断：未知恢复状态 ' + status + '，请勿卸载。') + suffix;
+                }
+
+                async function prepareUninstall() {
+                    if (!window.confirm('准备卸载将尝试恢复 Jellyfin Web 原始 index.html。确认继续？')) {
+                        return;
+                    }
+
+                    const button = page.querySelector('#prepareUninstall');
+                    const status = page.querySelector('#prepareUninstallStatus');
+                    button.disabled = true;
+                    status.textContent = '正在执行精确哈希校验和安全恢复…';
+                    try {
+                        const data = await ApiClient.ajax({
+                            type: 'POST',
+                            url: ApiClient.getUrl('Subscriptions/Admin/WebEnhancer/PrepareUninstall'),
+                            dataType: 'json'
+                        });
+                        const resultStatus = value(data, 'Status', 'unknown');
+                        const hashPrefix = value(data, 'IndexHashPrefix', null);
+                        status.textContent = prepareUninstallMessage(resultStatus, hashPrefix);
+                        await loadDiagnostics();
+                    } catch {
+                        status.textContent = '被阻断：请求失败，请确认当前账号具有管理员权限并查看 Jellyfin 日志。';
+                    } finally {
+                        button.disabled = false;
+                    }
+                }
+
+                page.addEventListener('pageshow', () => {
+                    void loadConfiguration();
+                    void loadDiagnostics();
+                    void loadWxPusherIntegration();
+                    void loadNtfyIntegration();
+                });
+                form.addEventListener('submit', (event) => void saveConfiguration(event));
+                page.querySelector('#refreshSubscriptionDiagnostics').addEventListener('click', () => void loadDiagnostics());
+                page.querySelector('#saveWxPusherIntegration').addEventListener('click', () => void saveWxPusherIntegration());
+                page.querySelector('#deleteWxPusherIntegration').addEventListener('click', () => void deleteWxPusherIntegration());
+                page.querySelector('#saveNtfyIntegration').addEventListener('click', () => void saveNtfyIntegration());
+                page.querySelector('#deleteNtfyIntegration').addEventListener('click', () => void deleteNtfyIntegration());
+                page.querySelector('#prepareUninstall').addEventListener('click', () => void prepareUninstall());
+            })();
+        </script>
+    </div>
+</body>
+</html>

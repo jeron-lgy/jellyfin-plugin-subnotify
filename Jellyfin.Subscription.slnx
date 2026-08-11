@@ -1,0 +1,5 @@
+<Solution>
+  <Project Path="src/Jellyfin.Plugin.Subscriptions/Jellyfin.Plugin.Subscriptions.csproj" />
+  <Project Path="tests/Jellyfin.Plugin.Subscriptions.Tests/Jellyfin.Plugin.Subscriptions.Tests.csproj" />
+  <Project Path="tools/Jellyfin.SubNotify.Migration/Jellyfin.SubNotify.Migration.csproj" />
+</Solution>

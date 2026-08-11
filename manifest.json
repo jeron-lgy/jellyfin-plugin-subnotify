@@ -1,0 +1,20 @@
+[
+  {
+    "category": "Notifications",
+    "guid": "f171de1e-4bc4-4e12-9f95-4579284c5095",
+    "name": "Jellyfin SubNotify",
+    "description": "订阅通知增强：用户级演员、媒体库和标签订阅。",
+    "owner": "jeron-lgy",
+    "overview": "Jellyfin SubNotify · 订阅通知增强",
+    "versions": [
+      {
+        "version": "0.2.0.1",
+        "changelog": "Beta 1：用户级演员、标签和媒体库订阅；持久化入库事件与投递重试；六种通知渠道；标准/隐私通知；订阅分类、渠道批量应用、插件自有持久化密钥环以及安全的准备卸载流程。",
+        "targetAbi": "10.11.11.0",
+        "sourceUrl": "https://github.com/jeron-lgy/jellyfin-plugin-subnotify/releases/download/v0.2.0-beta.1/Jellyfin.SubNotify_0.2.0.1.zip",
+        "checksum": "D04A547504189691AE9085CC53EF2CFE",
+        "timestamp": "2026-08-11T07:33:37Z"
+      }
+    ]
+  }
+]

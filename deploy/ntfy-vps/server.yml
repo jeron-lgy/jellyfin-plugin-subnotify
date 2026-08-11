@@ -1,0 +1,8 @@
+base-url: "https://ntfy.example.com"
+listen-http: ":80"
+cache-file: "/var/lib/ntfy/cache.db"
+auth-file: "/var/lib/ntfy/auth.db"
+auth-default-access: "deny-all"
+behind-proxy: true
+keepalive-interval: "45s"
+upstream-base-url: "https://ntfy.sh"

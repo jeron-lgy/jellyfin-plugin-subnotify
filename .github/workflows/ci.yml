@@ -1,0 +1,58 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v6
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 9.0.316
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: src/WebEnhancer/package-lock.json
+
+      - name: Restore frontend dependencies
+        working-directory: src/WebEnhancer
+        run: npm ci
+
+      - name: Restore locked NuGet dependencies
+        run: dotnet restore Jellyfin.Subscription.slnx --locked-mode
+
+      - name: Audit NuGet dependencies
+        shell: pwsh
+        run: ./scripts/Test-NuGetVulnerabilities.ps1
+
+      - name: Verify formatting
+        run: dotnet format Jellyfin.Subscription.slnx --verify-no-changes --no-restore
+
+      - name: Build, test and verify release package
+        shell: pwsh
+        run: ./scripts/Build-PluginPackage.ps1 -Configuration Release -SkipRestore
+
+      - name: Validate release manifest generation
+        shell: pwsh
+        run: >-
+          ./scripts/New-PluginManifest.ps1
+          -Owner test-owner
+          -SourceUrl https://github.com/test-owner/subnotify/releases/download/v0.2.0-beta.1/Jellyfin.SubNotify_0.2.0.1.zip
+          -OutputPath ./artifacts/manifest-ci.json
+
+      - name: Verify generated Web bundle is committed
+        run: git diff --exit-code -- src/WebEnhancer/src/index.js
