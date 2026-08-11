@@ -11,6 +11,9 @@ updates:
           - minor
           - patch
     ignore:
+      # Keep the runtime provider aligned with the Jellyfin host. The plugin ZIP
+      # intentionally does not ship a competing SQLite provider.
+      - dependency-name: "Microsoft.Data.Sqlite.Core"
       - dependency-name: "*"
         update-types:
           - version-update:semver-major
