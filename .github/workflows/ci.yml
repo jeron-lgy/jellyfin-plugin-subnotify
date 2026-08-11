@@ -19,7 +19,9 @@ jobs:
       - name: Set up .NET
         uses: actions/setup-dotnet@v5
         with:
-          dotnet-version: 9.0.316
+          dotnet-version: |
+            8.0.x
+            9.0.316
 
       - name: Set up Node.js
         uses: actions/setup-node@v6
@@ -32,27 +34,31 @@ jobs:
         working-directory: src/WebEnhancer
         run: npm ci
 
-      - name: Restore locked NuGet dependencies
-        run: dotnet restore Jellyfin.Subscription.slnx --locked-mode
-
-      - name: Audit NuGet dependencies
+      - name: Audit NuGet dependencies for every supported ABI
         shell: pwsh
-        run: ./scripts/Test-NuGetVulnerabilities.ps1
+        run: |
+          ./scripts/Test-NuGetVulnerabilities.ps1 -JellyfinAbi 10.9
+          ./scripts/Test-NuGetVulnerabilities.ps1 -JellyfinAbi 10.10
+          ./scripts/Test-NuGetVulnerabilities.ps1 -JellyfinAbi 10.11
 
       - name: Verify formatting
         run: dotnet format Jellyfin.Subscription.slnx --verify-no-changes --no-restore
 
-      - name: Build, test and verify release package
+      - name: Build, test and verify all ABI release packages
         shell: pwsh
-        run: ./scripts/Build-PluginPackage.ps1 -Configuration Release -SkipRestore
+        run: ./scripts/Build-AllPluginPackages.ps1 -Configuration Release
 
       - name: Validate release manifest generation
         shell: pwsh
         run: >-
           ./scripts/New-PluginManifest.ps1
           -Owner test-owner
-          -SourceUrl https://github.com/test-owner/subnotify/releases/download/v0.2.0-beta.1/Jellyfin.SubNotify_0.2.0.1.zip
+          -Repository subnotify
           -OutputPath ./artifacts/manifest-ci.json
+
+      - name: Verify manifest ABI routing
+        shell: pwsh
+        run: ./scripts/Test-PluginManifest.ps1 -ManifestPath ./artifacts/manifest-ci.json
 
       - name: Verify generated Web bundle is committed
         run: git diff --exit-code -- src/WebEnhancer/src/index.js

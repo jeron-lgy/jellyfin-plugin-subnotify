@@ -1,21 +1,16 @@
 # Jellyfin SubNotify Beta 发布与安装
 
-当前公开测试版本规划为 `0.2.0.1`（Beta 1），Git 标签为 `v0.2.0-beta.1`。插件 GUID 始终保持 `f171de1e-4bc4-4e12-9f95-4579284c5095`，因此 Beta 和未来正式版属于同一个 Jellyfin 插件升级链。
+当前多 ABI 测试版本规划为 `0.2.0 Beta 2`，Git 标签为 `v0.2.0-beta.2`。插件 GUID 始终保持 `f171de1e-4bc4-4e12-9f95-4579284c5095`，因此 Beta 和未来正式版属于同一个 Jellyfin 插件升级链。三个宿主目标分别使用 Jellyfin 可比较的四段插件版本 `10.9.0.2`、`10.10.0.2` 和 `10.11.0.2`。
 
 ## 分发结构
 
 - 正式版和 Beta 使用同一个 GitHub 仓库和同一个 `manifest.json`。
 - `manifest.json` 的 `versions` 数组按新到旧保留历史版本，不覆盖旧记录。
 - 首选通过 Jellyfin 插件仓库安装；GitHub Release ZIP 作为手动安装备用。
-- ZIP 只包含 `Jellyfin.Plugin.Subscriptions.dll`，同时发布 `.sha256` 文件。
+- 每个 ZIP 只包含该 ABI 的 `Jellyfin.Plugin.Subscriptions.dll`，同时发布 `.sha256` 文件；文件名包含 `jf10.9`、`jf10.10` 或 `jf10.11`。
 - Jellyfin manifest 的 `checksum` 使用发布 ZIP 的 MD5；SHA-256 供管理员手动校验下载文件。
 
-仓库尚未配置 Git remote 时，使用根目录的 `manifest.template.json`。发布前必须替换以下占位符，不能把模板 URL 直接添加到 Jellyfin：
-
-- `__GITHUB_OWNER__`
-- `__SOURCE_URL__`：指向真实 GitHub Release ZIP 的 HTTPS 地址
-
-模板故意保留 owner、URL、MD5 和时间戳占位符；不能直接当作插件仓库使用。发布脚本会先验证 ZIP 内容和 GitHub Release 资产 URL，再计算 MD5 并生成无占位符的 `manifest.json`。
+根目录的 `manifest.template.json` 只保存插件元数据，不可直接添加到 Jellyfin。发布脚本读取 `build.targets.json`，验证三套 ZIP，计算各自 MD5，并为同一个 Release 标签生成三条 `targetAbi` 记录，同时保留旧版本历史。
 
 替换完成后保存为仓库根目录的 `manifest.json`。发布下一版本时在同一插件对象的 `versions` 数组顶部新增记录，保留所有历史项。
 
@@ -23,13 +18,14 @@
 
 ```powershell
 pwsh ./scripts/New-PluginManifest.ps1 `
-  -Owner "<github-owner>" `
-  -SourceUrl "https://github.com/<owner>/<repo>/releases/download/v0.2.0-beta.1/Jellyfin.SubNotify_0.2.0.1.zip"
+  -Owner "jeron-lgy" `
+  -Repository "jellyfin-plugin-subnotify" `
+  -ReleaseTag "v0.2.0-beta.2"
 ```
 
 ## 管理员：插件仓库安装（首选）
 
-1. 确认 Jellyfin Server 为 `10.11.11`。
+1. 确认 Jellyfin Server 属于 10.9、10.10 或 10.11；Jellyfin 会依据 `targetAbi` 选择对应安装包。
 2. 打开“控制台 → 插件 → 存储库”，添加发布后的真实 `manifest.json` HTTPS 地址。
 3. 在目录中安装 `Jellyfin SubNotify` 并重启 Jellyfin。
 4. 进入插件配置页，确认副标题“订阅通知增强”，配置允许用户和通知提供方。
@@ -38,9 +34,9 @@ pwsh ./scripts/New-PluginManifest.ps1 `
 
 ## 管理员：Release ZIP 手动安装（备用）
 
-1. 下载 `Jellyfin.SubNotify_0.2.0.1.zip` 和对应 `.sha256`。
+1. 下载与服务器大版本一致的 ZIP（文件名包含 `jf10.9`、`jf10.10` 或 `jf10.11`）和对应 `.sha256`。
 2. 校验 SHA-256 后停止 Jellyfin。
-3. 创建插件目录 `Jellyfin SubNotify_0.2.0.1`，把 ZIP 解压到目录根部。
+3. 创建独立的 `Jellyfin SubNotify` 插件目录，把 ZIP 解压到目录根部。
 4. 确认运行文件只有 `Jellyfin.Plugin.Subscriptions.dll`，然后启动 Jellyfin。
 
 详细冒烟检查见 [testing.md](testing.md)。

@@ -44,6 +44,55 @@ public sealed class WebEnhancerInstallerTests : IDisposable
     }
 
     [Fact]
+    public async Task StartAsync_InstallsAndRestoresAnExactProfile()
+    {
+        const string original = "<html><body>original</body></html>";
+        var patched = Patch(original);
+        var indexPath = Path.Combine(_temporaryDirectory, "index.html");
+        await File.WriteAllTextAsync(indexPath, original);
+        var installer = CreateInstaller(
+            enabled: true,
+            supportedIndexSha256: ComputeSha256(original),
+            supportedPatchedIndexSha256: ComputeSha256(patched));
+
+        await installer.StartAsync(CancellationToken.None);
+        var restored = await installer.PrepareUninstallAsync(CancellationToken.None);
+
+        Assert.Equal("restored", restored.Code);
+        Assert.Equal(original, await File.ReadAllTextAsync(indexPath));
+        Assert.Equal(original, await File.ReadAllTextAsync(indexPath + ".jellyfin-subscriptions.original"));
+    }
+
+    [Fact]
+    public async Task StartAsync_RotatesKnownBackupAfterSupportedJellyfinWebUpgrade()
+    {
+        const string oldOriginal = "<html><body>old host</body></html>";
+        const string newOriginal = "<html><body>new host</body></html>";
+        var newPatched = Patch(newOriginal);
+        var indexPath = Path.Combine(_temporaryDirectory, "index.html");
+        var backupPath = indexPath + ".jellyfin-subscriptions.original";
+        await File.WriteAllTextAsync(indexPath, newOriginal);
+        await File.WriteAllTextAsync(backupPath, oldOriginal);
+        var provider = new StubConfigurationProvider { Current = CreateOptions(enabled: true) };
+        var profiles = new WebEnhancerCompatibilityProfile[]
+        {
+            new("old", ComputeSha256(oldOriginal), ComputeSha256(Patch(oldOriginal))),
+            new("new", ComputeSha256(newOriginal), ComputeSha256(newPatched))
+        };
+        var installer = new WebEnhancerInstaller(
+            provider,
+            NullLogger<WebEnhancerInstaller>.Instance,
+            new TestWebEnhancerLifecycleEvents(),
+            profiles);
+
+        await installer.StartAsync(CancellationToken.None);
+
+        Assert.True(installer.Current.Installed);
+        Assert.Equal(newPatched, await File.ReadAllTextAsync(indexPath));
+        Assert.Equal(newOriginal, await File.ReadAllTextAsync(backupPath));
+    }
+
+    [Fact]
     public async Task StartAsync_WhenDisabled_ReportsMissingIndex()
     {
         var installer = CreateInstaller(enabled: false);
@@ -265,7 +314,15 @@ public sealed class WebEnhancerInstallerTests : IDisposable
     }
 
     private static string ComputeSha256(string value) =>
-        Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
+        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value))).ToLowerInvariant();
+
+    private static string Patch(string original)
+    {
+        const string closingBody = "</body>";
+        const string scriptTag = "<script defer=\"defer\" src=\"../Subscriptions/Enhancer.js?v=0.1.0.0\" "
+            + WebEnhancerInstaller.MarkerAttribute + "></script>";
+        return original.Insert(original.LastIndexOf(closingBody, StringComparison.OrdinalIgnoreCase), scriptTag);
+    }
 
     private SubscriptionRuntimeOptions CreateOptions(bool enabled) => new()
     {

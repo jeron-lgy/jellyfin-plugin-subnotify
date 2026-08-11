@@ -1,3 +1,4 @@
+using Jellyfin.Plugin.Subscriptions.Compatibility;
 using Jellyfin.Plugin.Subscriptions.Configuration;
 using Jellyfin.Plugin.Subscriptions.Data;
 using Jellyfin.Plugin.Subscriptions.Domain;
@@ -51,7 +52,7 @@ public sealed class SubscriptionAdminController : ControllerBase
             WebEnhancerInstalled: enhancer.Installed,
             WebEnhancerStatus: enhancer.Code,
             WebIndexHashPrefix: enhancer.IndexHashPrefix,
-            CompatibilityTarget: "Jellyfin Server 10.11.11",
+            CompatibilityTarget: JellyfinCompatibility.DisplayName,
             ImplementedProviders: _providerCatalog.GetAll().Where(provider => provider.Implemented).Select(provider => provider.Key).ToArray(),
             SubscriptionCount: database.SubscriptionCount,
             EnabledSubscriptionCount: database.EnabledSubscriptionCount,
