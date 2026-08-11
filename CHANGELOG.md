@@ -2,7 +2,7 @@
 
 All notable public changes to Jellyfin SubNotify are recorded here. Plugin catalog versions use four numeric components; Git tags may additionally carry the Beta label.
 
-## 0.2.0 Beta 2 - Unreleased
+## 0.2.0 Beta 2 - 2026-08-11
 
 - Add separately compiled Jellyfin 10.9 (`net8.0`), 10.10 (`net8.0`) and 10.11 (`net9.0`) packages with per-target lock files and manifest entries.
 - Keep the plugin GUID and data layout stable while adapting moved Jellyfin user entities and legacy person metadata APIs at compile time.
