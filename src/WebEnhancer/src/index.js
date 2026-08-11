@@ -5011,7 +5011,7 @@ var qrcode = function() {
       installStyles();
       const root = element("div", null);
       root.id = ROOT_ID;
-      root.dataset.version = "0.2.0.1";
+      root.dataset.version = "0.2.0.2";
       document.body.append(root);
       state.mounted = true;
       state.userId = userId;

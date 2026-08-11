@@ -7,7 +7,7 @@ using MediaBrowser.Controller.Library;
 
 namespace Jellyfin.Plugin.Subscriptions.Core;
 
-/// <summary>Jellyfin 10.11.11 metadata resolver for Movie and Episode ItemAdded events.</summary>
+/// <summary>Jellyfin host metadata resolver for Movie and Episode ItemAdded events.</summary>
 public sealed class JellyfinMetadataResolver : IMetadataResolver
 {
     private readonly ILibraryManager _libraryManager;
@@ -100,10 +100,18 @@ public sealed class JellyfinMetadataResolver : IMetadataResolver
     {
         foreach (var person in _libraryManager.GetPeople(item).Where(person => person.IsType(PersonKind.Actor)))
         {
+#if JELLYFIN_LEGACY
+            var personItem = string.IsNullOrWhiteSpace(person.Name) ? null : _libraryManager.GetPerson(person.Name);
+            if (personItem is not null && personItem.Id != Guid.Empty)
+            {
+                personIds.Add(personItem.Id.ToString("D"));
+            }
+#else
             if (person.Id != Guid.Empty)
             {
                 personIds.Add(person.Id.ToString("D"));
             }
+#endif
 
             if (!string.IsNullOrWhiteSpace(person.Name))
             {

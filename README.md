@@ -1,74 +1,136 @@
 # Jellyfin SubNotify
 
-**订阅通知增强**。Jellyfin SubNotify 是一个面向 Jellyfin 普通用户的 Follow / Subscription System。用户在 Jellyfin Web 中关注演员、媒体库或标签；服务端在新电影或新剧集入库后完成延迟解析、权限复核、匹配、聚合、去重，并通过用户自己的通知渠道发送消息。
+**订阅通知增强**：让 Jellyfin 用户订阅演员、标签或媒体库，并在匹配的新电影、剧集入库后，通过自己的通知渠道收到消息。
 
-> 当前状态：**0.2.0.1 Beta 1 小范围公开测试版**。已在 Jellyfin 10.11.11 / Unraid 完成部署、数据迁移、持久化密钥环、容器重启、真实通知、Web 注入和主要用户交互验证。Generic Webhook、飞书 Webhook、Server酱、PushPlus、WxPusher 和自建 ntfy 均接入统一投递管线。Beta 阶段可能继续调整交互和兼容细节，建议先在非关键 Jellyfin 实例试用。
+[![Release](https://img.shields.io/github/v/release/jeron-lgy/jellyfin-plugin-subnotify?include_prereleases&label=release)](https://github.com/jeron-lgy/jellyfin-plugin-subnotify/releases)
+[![CI](https://github.com/jeron-lgy/jellyfin-plugin-subnotify/actions/workflows/ci.yml/badge.svg)](https://github.com/jeron-lgy/jellyfin-plugin-subnotify/actions/workflows/ci.yml)
+[![License](https://img.shields.io/github/license/jeron-lgy/jellyfin-plugin-subnotify)](LICENSE)
 
-插件仓库地址：`https://raw.githubusercontent.com/jeron-lgy/jellyfin-plugin-subnotify/main/manifest.json`
+> 当前版本：**0.2.0 Beta 2**。Jellyfin 10.11.11 / Unraid 已完成主要实机验证；10.9 和 10.10 为新增兼容测试目标，建议先在非关键实例试用。
 
-## 不可稀释的 V1 决策
+## 功能
 
-1. 演员和标签订阅默认限定当前媒体库；高级设置才允许改成所有当前用户可访问的媒体库。
-2. 通知内容按渠道保存两个用户可见等级：标准通知按演员/标签/媒体库使用自然语言模板展示标题和演员；隐私通知不包含媒体详情。旧内部枚举值只作兼容，不再出现在界面。
-3. 有默认通知渠道时一键订阅，只显示 Toast；复杂选项进入高级设置。
-4. 服务端永远从 Jellyfin 登录身份确定用户，不接受客户端指定 `UserId`。
-5. 创建订阅和真正发送通知前都必须做媒体访问权限检查。
-6. 同一个媒体命中多个规则只产生一条逻辑通知；剧集按 Series 聚合。
+- 订阅演员、标签和整个媒体库。
+- 演员与标签默认限定当前媒体库，也可以切换为全部有权限的媒体库。
+- 新媒体入库后延迟等待刮削结果，再进行匹配、权限复核、聚合和去重。
+- 同一媒体命中多个订阅时只生成一条逻辑通知；同一剧集的多集可按 Series 聚合。
+- 提供标准通知与隐私通知两种内容等级。
+- 每位用户管理自己的渠道、默认渠道、订阅范围和启停状态。
+- 提供最近投递记录、失败原因和手动重试。
+- 事件与投递持久化，Jellyfin 重启后可以继续处理。
+- Jellyfin Web 原生菜单入口与“我的订阅”管理页面。
+- 安全的“准备卸载”流程，精确校验后恢复原始 `index.html`。
 
-完整定义见 [PRD.md](PRD.md)，技术边界见 [ARCHITECTURE.md](ARCHITECTURE.md)。
+## 通知渠道
 
-## 仓库结构
-
-```text
-src/
-  Jellyfin.Plugin.Subscriptions/   Jellyfin 服务端插件
-  WebEnhancer/                     独立的 Jellyfin Web 兼容层
-tests/
-  Jellyfin.Plugin.Subscriptions.Tests/
-docs/
-  compatibility.md
-  security.md
-```
-
-## 首个验证目标
-
-| 组件 | 基线 |
+| 渠道 | 配置方式 |
 |---|---|
-| Jellyfin Server / API 包 | 10.11.11（精确编译目标） |
-| .NET | `net9.0`，SDK 9.x |
-| Jellyfin Web UI enhancer | 10.11.11 精确 index hash；媒体库/Actor/Tag/用户菜单、渠道和高级编辑实机通过 |
-| 数据库 | SQLite，插件私有数据库 |
+| Generic Webhook | 用户填写公网 HTTP(S) Webhook |
+| 飞书 Webhook | 用户填写飞书群机器人 Webhook |
+| Server酱 | 用户填写 SendKey |
+| PushPlus | 用户填写 Token |
+| WxPusher | 管理员配置应用，用户扫码绑定 UID |
+| ntfy | 管理员配置自建服务，插件为用户生成随机 Topic |
 
-Jellyfin 官方模板要求插件引用版本与目标服务器版本匹配。升级 Jellyfin 前必须重新编译并运行兼容性测试；当前不承诺 10.10、12.0 或任意 10.11.x 都二进制兼容。
+渠道凭据会使用插件自己的 Data Protection 密钥环加密保存。密钥位于 Jellyfin `DataPath/jellyfin-subscriptions/data-protection-keys/`，只需保证 Jellyfin 原有 config/data 卷持久化，不需要额外挂载 ASP.NET 密钥目录。
 
-## 构建
+## 兼容性
+
+Jellyfin 不同大版本使用不同的插件 ABI，因此本项目为每个大版本分别构建 DLL。插件仓库会根据 `targetAbi` 自动选择正确安装包，不能跨版本手动混装。
+
+| Jellyfin Server | 插件包 | 运行时 | Jellyfin Web 注入 |
+|---|---|---|---|
+| 10.9.x | `jf10.9` | .NET 8 | 精确支持 Web 10.9.10；其他哈希安全拒绝注入 |
+| 10.10.x | `jf10.10` | .NET 8 | 精确支持 Web 10.10.7；其他哈希安全拒绝注入 |
+| 10.11.x | `jf10.11` | .NET 9 | 精确支持 Web 10.11.11；其他哈希安全拒绝注入 |
+
+未知或被其他组件修改过的 `index.html` 不会被模糊匹配或覆盖。此时后端订阅、匹配和通知仍可运行，但 Jellyfin Web 不显示增强菜单。详细状态见 [兼容矩阵](docs/compatibility.md)。
+
+## 通过插件仓库安装
+
+1. 以管理员身份打开 Jellyfin 控制台。
+2. 进入“插件 → 存储库”，添加：
+
+   ```text
+   https://raw.githubusercontent.com/jeron-lgy/jellyfin-plugin-subnotify/main/manifest.json
+   ```
+
+3. 在插件目录中安装 **Jellyfin SubNotify**。
+4. 重启 Jellyfin。
+5. 打开插件配置页，启用订阅功能和 Jellyfin Web 增强。
+6. 完整刷新 Jellyfin Web。普通用户可以从用户菜单进入“我的订阅”。
+
+插件仓库会自动选择与当前 Jellyfin 大版本对应的 ZIP。升级 Jellyfin 大版本后，也应从插件仓库升级 SubNotify。
+
+## 手动安装
+
+从 [GitHub Releases](https://github.com/jeron-lgy/jellyfin-plugin-subnotify/releases) 下载与服务器版本一致的 ZIP 和 `.sha256`：
+
+| 服务器 | 文件名标识 |
+|---|---|
+| Jellyfin 10.9.x | `Jellyfin.SubNotify_*_jf10.9.zip` |
+| Jellyfin 10.10.x | `Jellyfin.SubNotify_*_jf10.10.zip` |
+| Jellyfin 10.11.x | `Jellyfin.SubNotify_*_jf10.11.zip` |
+
+停止 Jellyfin，把 ZIP 中的 `Jellyfin.Plugin.Subscriptions.dll` 解压到独立插件目录，然后重新启动。ZIP 只包含插件 DLL，不携带或替换 Jellyfin 的框架、原生 SQLite 或其他宿主组件。
+
+## 升级与卸载
+
+正常升级可以直接通过插件仓库完成，插件 GUID 和数据目录保持不变。
+
+卸载前必须先进入插件配置页点击“准备卸载”：
+
+1. 页面显示“已恢复，可以安全卸载”或“无需恢复，可以安全卸载”。
+2. 再从插件仓库或插件目录卸载。
+3. 重启 Jellyfin。
+
+如果页面报告备份缺失、哈希不匹配或第三方修改，请保留插件和现场文件，不要直接删除 DLL。“准备卸载”只恢复 Jellyfin Web 文件，不删除订阅数据库、渠道配置或密钥。
+
+## 安全与权限边界
+
+- 服务端从 Jellyfin 登录身份确定用户，不接受客户端指定 `UserId`。
+- 创建订阅和真正投递前都会重新检查媒体访问权限。
+- Generic Webhook 默认阻止 localhost、私网、链路本地、保留地址、DNS 混合解析和 HTTP 重定向。
+- API 不回显用户渠道密钥；日志不记录 Token、完整 Webhook、通知正文或媒体标题。
+- 密钥缺失或损坏时解密会 fail closed，不回退为明文。
+- 插件私有数据库、配置和密钥应随 Jellyfin config/data 一起备份。
+
+安全问题请通过 GitHub Security Advisory 私下报告，详见 [SECURITY.md](SECURITY.md)。
+
+## Beta 限制
+
+- Jellyfin 10.9/10.10 已通过编译、自动化测试和官方 Web 包哈希验证，但仍需要更多真实服务器回归。
+- Web 增强只覆盖上表登记的精确 Jellyfin Web 构建；桌面、电视和移动客户端没有订阅管理 UI 承诺。
+- Generic Webhook 暂不允许直接连接局域网 NAS 地址。
+- 当前版本适合小范围试用，不建议未经备份直接部署到关键生产实例。
+
+## 开发与构建
+
+需要 .NET 8、.NET 9、Node.js/npm 和 PowerShell 7。
 
 ```powershell
-dotnet restore Jellyfin.Subscription.slnx
-dotnet build Jellyfin.Subscription.slnx --no-restore
-dotnet test Jellyfin.Subscription.slnx --no-build
+npm --prefix ./src/WebEnhancer ci
+pwsh ./scripts/Build-AllPluginPackages.ps1
 ```
 
-生成经过内容校验的 Jellyfin 10.11.11 Beta 包：
+也可以单独构建一个 ABI：
 
 ```powershell
-pwsh ./scripts/Build-PluginPackage.ps1
+pwsh ./scripts/Build-PluginPackage.ps1 -JellyfinAbi 10.11
 ```
 
-Beta 分发、仓库安装与卸载见 [docs/beta-release.md](docs/beta-release.md)，手动安装与冒烟检查见 [docs/testing.md](docs/testing.md)。
+三个目标均需通过 0 警告 Release build、完整测试、NuGet 审计、Web typecheck、ZIP 内容白名单和 manifest 路由检查。
 
-当前基线锁定 .NET SDK 9.0.316：插件与测试项目必须以 0 警告、0 错误通过；NuGet 依赖使用 lock file 并执行漏洞审计；权限、SQLite 事件箱、并发租约、日志脱敏、投递重试、Web 安装/恢复以及六种 Provider 的协议和网络边界均纳入自动化检查。插件 ZIP 不携带原生 SQLite，Jellyfin 10.11.11 宿主运行库的已知风险单独记录在发布清单中。完整发布门槛见 [docs/release-checklist.md](docs/release-checklist.md)，ntfy 部署与 ACL 见 [docs/ntfy.md](docs/ntfy.md)。
+## 文档
 
-## 安全说明
-
-- 仓库不得保存真实 Token、Webhook URL 或用户媒体数据。
-- Provider 配置必须以受保护的密文保存，日志只能出现脱敏标识。
-- 测试通知使用固定无敏感文本，禁止取真实媒体作为测试内容。
-- Generic Webhook 只允许解析为公网地址的 HTTP(S) 目标；关闭自动重定向，并将连接固定到校验后的 IP。内网 NAS/Webhook 暂不开放。
-- WxPusher `appToken` 是管理员拥有的服务器级凭据，使用独立 Data Protection purpose 加密；用户渠道只保存扫码获得的 UID，API 不回显两者。
-- 插件自有密钥环固定保存在 Jellyfin `DataPath/jellyfin-subscriptions/data-protection-keys/`，只需持久化 Jellyfin 原有 config/data 卷，不再要求额外挂载 `/root/.aspnet/DataProtection-Keys`。密钥缺失或损坏时解密操作 fail closed，不回退到明文。
-- ntfy 发布 Token 在服务端加密保存，按当前运维策略只向已提升权限的管理员配置页面明文回填。
+- [产品需求](PRD.md)
+- [架构与安全边界](ARCHITECTURE.md)
+- [Beta 发布与安装](docs/beta-release.md)
+- [兼容矩阵](docs/compatibility.md)
+- [测试说明](docs/testing.md)
+- [发布检查清单](docs/release-checklist.md)
+- [ntfy 部署与 ACL](docs/ntfy.md)
 
 ## 许可证
 
-采用 GPL-3.0-only，与 Jellyfin 官方插件模板的默认策略一致。详见 `LICENSE`。
+[GPL-3.0-only](LICENSE)

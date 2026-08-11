@@ -1,38 +1,39 @@
-# Jellyfin SubNotify 0.2.0.1 Beta 1 测试
+# Jellyfin SubNotify 0.2.0 Beta 2 多 ABI 测试
 
-当前开发包只用于非生产服务器的加载、权限边界、六种 Provider 投递和 Jellyfin Web 10.11.11 增强测试。
+当前开发包只用于非生产服务器的加载、权限边界、六种 Provider 投递和 Jellyfin Web 增强测试。10.9、10.10、10.11 必须使用各自的 ZIP。
 
 ## 1. 构建测试包
 
-需要 .NET 9 SDK、Node.js/npm（用于 WebEnhancer 生成文件一致性检查）和 PowerShell 7：
+需要 .NET 8 与 .NET 9 SDK、Node.js/npm（用于 WebEnhancer 生成文件一致性检查）和 PowerShell 7：
 
 ```powershell
-pwsh ./scripts/Build-PluginPackage.ps1
+pwsh ./scripts/Build-AllPluginPackages.ps1
 ```
 
 输出位于：
 
 ```text
-artifacts/Jellyfin.SubNotify_0.2.0.1.zip
-artifacts/Jellyfin.SubNotify_0.2.0.1.zip.sha256
+artifacts/Jellyfin.SubNotify_10.9.0.2_jf10.9.zip
+artifacts/Jellyfin.SubNotify_10.10.0.2_jf10.10.zip
+artifacts/Jellyfin.SubNotify_10.11.0.2_jf10.11.zip
 ```
 
 脚本会自动执行 restore、Release build、测试、程序集版本检查和 ZIP 内容白名单检查。
 
 ## 2. 安装前提
 
-- 只使用 Jellyfin Server `10.11.11`；不要装入 10.10、12.x 或其他未验证版本。
+- 只安装文件名与 Jellyfin 大版本一致的包；不要跨 ABI 混装，也不要装入 12.x。
 - 使用独立测试服务器，并先备份 Jellyfin 配置目录。
 - 首轮只配置专用测试 Webhook，不要使用生产 Token。此版本会真实发送测试消息和匹配通知。
 
 ## 3. 手动安装
 
 1. 停止 Jellyfin Server。
-2. 在 Jellyfin 的插件目录下创建 `Jellyfin SubNotify_0.2.0.1` 文件夹。
+2. 在 Jellyfin 的插件目录下创建 `Jellyfin SubNotify` 文件夹。
 3. 将 ZIP 内容解压到该文件夹根目录，确保 DLL 路径为：
 
    ```text
-   plugins/Jellyfin SubNotify_0.2.0.1/Jellyfin.Plugin.Subscriptions.dll
+   plugins/Jellyfin SubNotify/Jellyfin.Plugin.Subscriptions.dll
    ```
 
 4. 启动 Jellyfin Server。
@@ -114,7 +115,7 @@ Docker 的插件目录通常位于 `/config/plugins`。原生安装请以 Jellyf
 - Generic Webhook、飞书 Webhook、Server酱、PushPlus、WxPusher 和 ntfy 已实现并通过单元/协议测试；Server酱、飞书和 ntfy Android 已完成实机投递。ntfy iOS、WxPusher 真实扫码/投递，以及最终发布包的多渠道回归仍待测试。Gotify 和 Synology Chat 当前不在开发范围。
 - Generic Webhook 默认阻止 localhost、私网、链路本地、保留地址、DNS 混合解析和 HTTP 重定向，因此不能直接指向局域网 NAS。
 - 真实 Jellyfin 10.11.11 已完成插件加载、普通用户 API、Movie ItemAdded、四类 Web 入口、渠道/高级编辑、数据迁移、密钥重启解密和管理员配置诊断验收；最终发布包的 Episode 聚合、待处理事件重启恢复、账号切换和准备卸载仍待实机验收。并发租约已由自动化数据库测试覆盖。
-- 发布 ZIP 不携带原生 SQLite；它使用 Jellyfin 进程提供的运行库。Jellyfin 10.11.11 当前宿主依赖命中 `GHSA-2m69-gcr7-jv3q`，发布前必须按 `docs/release-checklist.md` 决定等待宿主修复或明确接受并披露这一继承风险。
+- 发布 ZIP 不携带 .NET 框架或原生 SQLite；它使用 Jellyfin 进程提供的运行库。旧宿主的已知风险按精确包/版本/advisory 记录在 `build.host-vulnerabilities.json`，详见 `docs/release-checklist.md`。
 - 测试完成后先执行“准备卸载”，确认恢复成功，再删除插件文件夹；SQLite 数据库和插件密钥环默认保留，避免误删测试记录。
 
 若插件未加载，不要反复覆盖文件。先保留完整 Jellyfin 启动日志，重点检查 `Jellyfin.Plugin.Subscriptions`、程序集版本、依赖解析和 SQLite 初始化错误。

@@ -1,8 +1,8 @@
 <Project>
   <PropertyGroup>
-    <Version>0.2.0-beta.1</Version>
-    <AssemblyVersion>0.2.0.1</AssemblyVersion>
-    <FileVersion>0.2.0.1</FileVersion>
+    <Version>0.2.0-beta.2</Version>
+    <AssemblyVersion>0.2.0.2</AssemblyVersion>
+    <FileVersion>0.2.0.2</FileVersion>
     <LangVersion>latest</LangVersion>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
@@ -11,4 +11,31 @@
     <RestoreLockedMode Condition="'$(CI)' == 'true'">true</RestoreLockedMode>
     <ContinuousIntegrationBuild Condition="'$(CI)' == 'true'">true</ContinuousIntegrationBuild>
   </PropertyGroup>
+
+  <PropertyGroup>
+    <JellyfinAbi Condition="'$(JellyfinAbi)' == ''">10.11</JellyfinAbi>
+    <BaseOutputPath>bin\$(JellyfinAbi)\</BaseOutputPath>
+    <BaseIntermediateOutputPath>obj\$(JellyfinAbi)\</BaseIntermediateOutputPath>
+    <DefaultItemExcludes>$(DefaultItemExcludes);$(MSBuildProjectDirectory)\obj\**\*;$(MSBuildProjectDirectory)\bin\**\*</DefaultItemExcludes>
+    <SubNotifyTargetFramework Condition="'$(JellyfinAbi)' == '10.9' Or '$(JellyfinAbi)' == '10.10'">net8.0</SubNotifyTargetFramework>
+    <SubNotifyTargetFramework Condition="'$(JellyfinAbi)' == '10.11'">net9.0</SubNotifyTargetFramework>
+    <JellyfinPackageVersion Condition="'$(JellyfinAbi)' == '10.9'">10.9.0</JellyfinPackageVersion>
+    <JellyfinPackageVersion Condition="'$(JellyfinAbi)' == '10.10'">10.10.0</JellyfinPackageVersion>
+    <JellyfinPackageVersion Condition="'$(JellyfinAbi)' == '10.11'">10.11.0</JellyfinPackageVersion>
+    <SubNotifySqliteVersion Condition="'$(JellyfinAbi)' == '10.9'">8.0.4</SubNotifySqliteVersion>
+    <SubNotifySqliteVersion Condition="'$(JellyfinAbi)' == '10.10'">8.0.10</SubNotifySqliteVersion>
+    <SubNotifySqliteVersion Condition="'$(JellyfinAbi)' == '10.11'">9.0.11</SubNotifySqliteVersion>
+    <SubNotifyPluginVersion Condition="'$(JellyfinAbi)' == '10.9'">10.9.0.2</SubNotifyPluginVersion>
+    <SubNotifyPluginVersion Condition="'$(JellyfinAbi)' == '10.10'">10.10.0.2</SubNotifyPluginVersion>
+    <SubNotifyPluginVersion Condition="'$(JellyfinAbi)' == '10.11'">10.11.0.2</SubNotifyPluginVersion>
+    <DefineConstants Condition="'$(JellyfinAbi)' == '10.9'">$(DefineConstants);JELLYFIN_10_9;JELLYFIN_LEGACY</DefineConstants>
+    <DefineConstants Condition="'$(JellyfinAbi)' == '10.10'">$(DefineConstants);JELLYFIN_10_10;JELLYFIN_LEGACY</DefineConstants>
+    <DefineConstants Condition="'$(JellyfinAbi)' == '10.11'">$(DefineConstants);JELLYFIN_10_11</DefineConstants>
+  </PropertyGroup>
+
+  <Target Name="ValidateJellyfinAbi" BeforeTargets="PrepareForBuild"
+          Condition="'$(MSBuildProjectName)' == 'Jellyfin.Plugin.Subscriptions' Or '$(MSBuildProjectName)' == 'Jellyfin.Plugin.Subscriptions.Tests'">
+    <Error Condition="'$(SubNotifyTargetFramework)' == '' Or '$(JellyfinPackageVersion)' == '' Or '$(SubNotifySqliteVersion)' == '' Or '$(SubNotifyPluginVersion)' == ''"
+           Text="Unsupported JellyfinAbi '$(JellyfinAbi)'. Supported values are 10.9, 10.10 and 10.11." />
+  </Target>
 </Project>

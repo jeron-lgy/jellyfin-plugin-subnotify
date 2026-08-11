@@ -1,3 +1,4 @@
+using Jellyfin.Plugin.Subscriptions.Compatibility;
 using Jellyfin.Plugin.Subscriptions.Configuration;
 using Jellyfin.Plugin.Subscriptions.Core;
 using Jellyfin.Plugin.Subscriptions.Data;
@@ -81,7 +82,7 @@ public sealed class SubscriptionsController : ControllerBase
             WebEnhancerReady: enhancer.Installed,
             WebEnhancerStatus: enhancer.Code,
             WebIndexHashPrefix: enhancer.IndexHashPrefix,
-            CompatibilityTarget: "Jellyfin Server 10.11.11",
+            CompatibilityTarget: JellyfinCompatibility.DisplayName,
             Providers: providers));
     }
 

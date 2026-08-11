@@ -1,19 +1,23 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <TargetFramework>net9.0</TargetFramework>
+    <TargetFramework>$(SubNotifyTargetFramework)</TargetFramework>
     <RootNamespace>Jellyfin.Plugin.Subscriptions</RootNamespace>
     <AssemblyName>Jellyfin.Plugin.Subscriptions</AssemblyName>
+    <Version>$(SubNotifyPluginVersion)</Version>
+    <AssemblyVersion>$(SubNotifyPluginVersion)</AssemblyVersion>
+    <FileVersion>$(SubNotifyPluginVersion)</FileVersion>
+    <NuGetLockFilePath>packages.$(JellyfinAbi).lock.json</NuGetLockFilePath>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="Jellyfin.Controller" Version="10.11.11">
+    <PackageReference Include="Jellyfin.Controller" Version="$(JellyfinPackageVersion)">
       <ExcludeAssets>runtime</ExcludeAssets>
     </PackageReference>
-    <PackageReference Include="Jellyfin.Model" Version="10.11.11">
+    <PackageReference Include="Jellyfin.Model" Version="$(JellyfinPackageVersion)">
       <ExcludeAssets>runtime</ExcludeAssets>
     </PackageReference>
-    <PackageReference Include="Microsoft.Data.Sqlite.Core" Version="9.0.11">
+    <PackageReference Include="Microsoft.Data.Sqlite.Core" Version="$(SubNotifySqliteVersion)">
       <ExcludeAssets>runtime</ExcludeAssets>
     </PackageReference>
   </ItemGroup>

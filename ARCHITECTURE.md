@@ -194,7 +194,7 @@ V1 目标是管理员安装一个插件后由服务端提供 enhancer 资源并�
 ## 10. 实施顺序
 
 1. 编译骨架、配置、SQLite schema、领域纯函数和单元测试。
-2. Jellyfin 10.11.11 权限适配与真实实例集成测试。
+2. Jellyfin 10.9、10.10、10.11 分 ABI 编译与权限适配；每个大版本分别做真实实例集成测试。
 3. EventCollector + resolver + dispatcher 恢复语义。
 4. Generic Webhook、飞书 Webhook、Server酱、PushPlus 和 WxPusher 端到端。
 5. 我的订阅 API 与页面。

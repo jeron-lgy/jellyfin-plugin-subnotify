@@ -9,6 +9,8 @@ namespace Jellyfin.Plugin.Subscriptions.Web;
 /// <summary>Installs the same-origin enhancer loader only into exact, allowlisted Jellyfin Web builds.</summary>
 public sealed class WebEnhancerInstaller : IHostedService, IWebEnhancerManager
 {
+    // Kept as named constants because the released 10.11.11 profile is also used by
+    // deployment diagnostics and compatibility regression tests.
     internal const string SupportedIndexSha256 = "d06008c68ab653f91bdefc6aac3a4e654916b97618750403922762b235468f99";
     internal const string SupportedPatchedIndexSha256 = "273f443d2a34e46498486d5efd33467e848f077ca3b053a37c5e42978b9d62a5";
     // The loader marker remains at the first compatible loader revision so the exact patched
@@ -19,8 +21,7 @@ public sealed class WebEnhancerInstaller : IHostedService, IWebEnhancerManager
     private readonly ISubscriptionConfigurationProvider _configurationProvider;
     private readonly ILogger<WebEnhancerInstaller> _logger;
     private readonly IWebEnhancerLifecycleEvents _lifecycleEvents;
-    private readonly string _supportedIndexSha256;
-    private readonly string _supportedPatchedIndexSha256;
+    private readonly IReadOnlyList<WebEnhancerCompatibilityProfile> _compatibilityProfiles;
     private readonly SemaphoreSlim _reconcileGate = new(1, 1);
     private WebEnhancerState _current = new(false, "not_started", null);
     private bool _subscribedToPluginEvents;
@@ -34,8 +35,7 @@ public sealed class WebEnhancerInstaller : IHostedService, IWebEnhancerManager
             configurationProvider,
             logger,
             lifecycleEvents,
-            SupportedIndexSha256,
-            SupportedPatchedIndexSha256)
+            JellyfinWebCompatibility.Profiles)
     {
     }
 
@@ -46,8 +46,7 @@ public sealed class WebEnhancerInstaller : IHostedService, IWebEnhancerManager
             configurationProvider,
             logger,
             new NullWebEnhancerLifecycleEvents(),
-            SupportedIndexSha256,
-            SupportedPatchedIndexSha256)
+            JellyfinWebCompatibility.Profiles)
     {
     }
 
@@ -60,8 +59,7 @@ public sealed class WebEnhancerInstaller : IHostedService, IWebEnhancerManager
             configurationProvider,
             logger,
             new NullWebEnhancerLifecycleEvents(),
-            supportedIndexSha256,
-            supportedPatchedIndexSha256)
+            [new WebEnhancerCompatibilityProfile("test", supportedIndexSha256, supportedPatchedIndexSha256)])
     {
     }
 
@@ -71,12 +69,24 @@ public sealed class WebEnhancerInstaller : IHostedService, IWebEnhancerManager
         IWebEnhancerLifecycleEvents lifecycleEvents,
         string supportedIndexSha256,
         string supportedPatchedIndexSha256)
+        : this(
+            configurationProvider,
+            logger,
+            lifecycleEvents,
+            [new WebEnhancerCompatibilityProfile("test", supportedIndexSha256, supportedPatchedIndexSha256)])
+    {
+    }
+
+    internal WebEnhancerInstaller(
+        ISubscriptionConfigurationProvider configurationProvider,
+        ILogger<WebEnhancerInstaller> logger,
+        IWebEnhancerLifecycleEvents lifecycleEvents,
+        IReadOnlyList<WebEnhancerCompatibilityProfile> compatibilityProfiles)
     {
         _configurationProvider = configurationProvider;
         _logger = logger;
         _lifecycleEvents = lifecycleEvents;
-        _supportedIndexSha256 = supportedIndexSha256;
-        _supportedPatchedIndexSha256 = supportedPatchedIndexSha256;
+        _compatibilityProfiles = compatibilityProfiles;
     }
 
     /// <inheritdoc />
@@ -164,13 +174,14 @@ public sealed class WebEnhancerInstaller : IHostedService, IWebEnhancerManager
             return;
         }
 
+        var temporaryPath = indexPath + ".jellyfin-subscriptions.tmp";
         try
         {
             var index = await File.ReadAllTextAsync(indexPath, cancellationToken).ConfigureAwait(false);
             var indexHash = ComputeSha256(index);
             if (index.Contains(MarkerAttribute, StringComparison.Ordinal))
             {
-                if (indexHash.Equals(_supportedPatchedIndexSha256, StringComparison.OrdinalIgnoreCase))
+                if (FindPatchedProfile(indexHash) is not null)
                 {
                     SetState(true, "installed", Prefix(indexHash));
                     return;
@@ -183,7 +194,8 @@ public sealed class WebEnhancerInstaller : IHostedService, IWebEnhancerManager
                 return;
             }
 
-            if (!indexHash.Equals(_supportedIndexSha256, StringComparison.OrdinalIgnoreCase))
+            var profile = FindOriginalProfile(indexHash);
+            if (profile is null)
             {
                 SetState(false, "unsupported_index", Prefix(indexHash));
                 _logger.LogWarning(
@@ -201,31 +213,42 @@ public sealed class WebEnhancerInstaller : IHostedService, IWebEnhancerManager
             }
 
             var backupPath = indexPath + ".jellyfin-subscriptions.original";
-            if (File.Exists(backupPath))
+            if (!await EnsureMatchingBackupAsync(indexPath, backupPath, profile, cancellationToken).ConfigureAwait(false))
             {
-                var backupHash = await ComputeFileSha256Async(backupPath, cancellationToken).ConfigureAwait(false);
-                if (!backupHash.Equals(_supportedIndexSha256, StringComparison.OrdinalIgnoreCase))
-                {
-                    SetState(false, "invalid_backup", Prefix(indexHash));
-                    _logger.LogWarning("Jellyfin SubNotify Web enhancer refused to use an invalid original index backup");
-                    return;
-                }
-            }
-            else
-            {
-                File.Copy(indexPath, backupPath, overwrite: false);
+                SetState(false, "invalid_backup", Prefix(indexHash));
+                _logger.LogWarning("Jellyfin SubNotify Web enhancer refused to use an invalid original index backup");
+                return;
             }
 
             var updated = index.Insert(insertionPoint, ScriptTag);
-            var temporaryPath = indexPath + ".jellyfin-subscriptions.tmp";
+            var updatedHash = ComputeSha256(updated);
+            if (!updatedHash.Equals(profile.PatchedIndexSha256, StringComparison.OrdinalIgnoreCase))
+            {
+                SetState(false, "patch_verification_failed", Prefix(indexHash));
+                _logger.LogWarning(
+                    "Jellyfin SubNotify Web enhancer generated an unexpected patched hash for Jellyfin Web {WebVersion}",
+                    profile.JellyfinWebVersion);
+                return;
+            }
+
             await File.WriteAllTextAsync(
                 temporaryPath,
                 updated,
                 new UTF8Encoding(encoderShouldEmitUTF8Identifier: false),
                 cancellationToken).ConfigureAwait(false);
+            var temporaryHash = await ComputeFileSha256Async(temporaryPath, cancellationToken).ConfigureAwait(false);
+            if (!temporaryHash.Equals(profile.PatchedIndexSha256, StringComparison.OrdinalIgnoreCase))
+            {
+                File.Delete(temporaryPath);
+                SetState(false, "patch_verification_failed", Prefix(indexHash));
+                return;
+            }
+
             File.Move(temporaryPath, indexPath, overwrite: true);
-            SetState(true, "installed", Prefix(ComputeSha256(updated)));
-            _logger.LogInformation("Installed Jellyfin SubNotify Web enhancer for the exact supported Web build");
+            SetState(true, "installed", Prefix(updatedHash));
+            _logger.LogInformation(
+                "Installed Jellyfin SubNotify Web enhancer for Jellyfin Web {WebVersion}",
+                profile.JellyfinWebVersion);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
@@ -233,6 +256,10 @@ public sealed class WebEnhancerInstaller : IHostedService, IWebEnhancerManager
             _logger.LogWarning(
                 "Jellyfin SubNotify Web enhancer installation failed with exception type {ExceptionType}",
                 exception.GetType().Name);
+        }
+        finally
+        {
+            TryDeleteTemporaryFile(temporaryPath, "installation");
         }
     }
 
@@ -260,13 +287,14 @@ public sealed class WebEnhancerInstaller : IHostedService, IWebEnhancerManager
         try
         {
             var indexHash = await ComputeFileSha256Async(indexPath, cancellationToken).ConfigureAwait(false);
-            if (indexHash.Equals(_supportedIndexSha256, StringComparison.OrdinalIgnoreCase))
+            if (FindOriginalProfile(indexHash) is not null)
             {
                 SetState(false, "already_restored", Prefix(indexHash));
                 return;
             }
 
-            if (!indexHash.Equals(_supportedPatchedIndexSha256, StringComparison.OrdinalIgnoreCase))
+            var profile = FindPatchedProfile(indexHash);
+            if (profile is null)
             {
                 SetState(false, "restore_blocked_modified_index", Prefix(indexHash));
                 _logger.LogWarning(
@@ -284,7 +312,7 @@ public sealed class WebEnhancerInstaller : IHostedService, IWebEnhancerManager
             }
 
             var backupHash = await ComputeFileSha256Async(backupPath, cancellationToken).ConfigureAwait(false);
-            if (!backupHash.Equals(_supportedIndexSha256, StringComparison.OrdinalIgnoreCase))
+            if (!backupHash.Equals(profile.OriginalIndexSha256, StringComparison.OrdinalIgnoreCase))
             {
                 SetState(false, "restore_blocked_invalid_backup", Prefix(indexHash));
                 _logger.LogWarning("Jellyfin SubNotify Web enhancer refused to restore an invalid original index backup");
@@ -293,7 +321,7 @@ public sealed class WebEnhancerInstaller : IHostedService, IWebEnhancerManager
 
             File.Copy(backupPath, temporaryPath, overwrite: true);
             var temporaryHash = await ComputeFileSha256Async(temporaryPath, cancellationToken).ConfigureAwait(false);
-            if (!temporaryHash.Equals(_supportedIndexSha256, StringComparison.OrdinalIgnoreCase))
+            if (!temporaryHash.Equals(profile.OriginalIndexSha256, StringComparison.OrdinalIgnoreCase))
             {
                 SetState(false, "restore_verification_failed", Prefix(indexHash));
                 return;
@@ -301,7 +329,9 @@ public sealed class WebEnhancerInstaller : IHostedService, IWebEnhancerManager
 
             File.Move(temporaryPath, indexPath, overwrite: true);
             SetState(false, "restored", Prefix(temporaryHash));
-            _logger.LogInformation("Restored the exact original Jellyfin Web index from the subscription enhancer backup");
+            _logger.LogInformation(
+                "Restored the exact Jellyfin Web {WebVersion} index from the subscription enhancer backup",
+                profile.JellyfinWebVersion);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
@@ -312,18 +342,66 @@ public sealed class WebEnhancerInstaller : IHostedService, IWebEnhancerManager
         }
         finally
         {
-            try
-            {
-                File.Delete(temporaryPath);
-            }
-            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-            {
-                _logger.LogWarning(
-                    "Jellyfin SubNotify Web enhancer could not remove its restore temp file; exception type {ExceptionType}",
-                    exception.GetType().Name);
-            }
+            TryDeleteTemporaryFile(temporaryPath, "restore");
         }
     }
+
+    private async Task<bool> EnsureMatchingBackupAsync(
+        string indexPath,
+        string backupPath,
+        WebEnhancerCompatibilityProfile profile,
+        CancellationToken cancellationToken)
+    {
+        if (!File.Exists(backupPath))
+        {
+            File.Copy(indexPath, backupPath, overwrite: false);
+            var createdHash = await ComputeFileSha256Async(backupPath, cancellationToken).ConfigureAwait(false);
+            return createdHash.Equals(profile.OriginalIndexSha256, StringComparison.OrdinalIgnoreCase);
+        }
+
+        var backupHash = await ComputeFileSha256Async(backupPath, cancellationToken).ConfigureAwait(false);
+        if (backupHash.Equals(profile.OriginalIndexSha256, StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        // Jellyfin may replace index.html while upgrading between two allowlisted Web builds.
+        // Rotate an old backup only when both the old backup and the new current index are exact
+        // known originals. Unknown or third-party content remains fail-closed.
+        if (FindOriginalProfile(backupHash) is null)
+        {
+            return false;
+        }
+
+        var rotationPath = backupPath + ".rotate.tmp";
+        try
+        {
+            File.Copy(indexPath, rotationPath, overwrite: true);
+            var rotationHash = await ComputeFileSha256Async(rotationPath, cancellationToken).ConfigureAwait(false);
+            if (!rotationHash.Equals(profile.OriginalIndexSha256, StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+
+            File.Move(rotationPath, backupPath, overwrite: true);
+            _logger.LogInformation(
+                "Rotated the Jellyfin SubNotify Web backup to Jellyfin Web {WebVersion} after an allowlisted host update",
+                profile.JellyfinWebVersion);
+            return true;
+        }
+        finally
+        {
+            TryDeleteTemporaryFile(rotationPath, "backup rotation");
+        }
+    }
+
+    private WebEnhancerCompatibilityProfile? FindOriginalProfile(string hash) =>
+        _compatibilityProfiles.FirstOrDefault(
+            profile => hash.Equals(profile.OriginalIndexSha256, StringComparison.OrdinalIgnoreCase));
+
+    private WebEnhancerCompatibilityProfile? FindPatchedProfile(string hash) =>
+        _compatibilityProfiles.FirstOrDefault(
+            profile => hash.Equals(profile.PatchedIndexSha256, StringComparison.OrdinalIgnoreCase));
 
     private void SubscribeToPluginEvents()
     {
@@ -387,7 +465,7 @@ public sealed class WebEnhancerInstaller : IHostedService, IWebEnhancerManager
     }
 
     private static string ComputeSha256(string value) =>
-        Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
+        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value))).ToLowerInvariant();
 
     private static async Task<string> ComputeFileSha256Async(string path, CancellationToken cancellationToken)
     {
@@ -398,10 +476,26 @@ public sealed class WebEnhancerInstaller : IHostedService, IWebEnhancerManager
             FileShare.Read,
             bufferSize: 81920,
             useAsync: true);
-        return Convert.ToHexStringLower(await SHA256.HashDataAsync(stream, cancellationToken).ConfigureAwait(false));
+        return Convert.ToHexString(await SHA256.HashDataAsync(stream, cancellationToken).ConfigureAwait(false))
+            .ToLowerInvariant();
     }
 
     private static string Prefix(string hash) => hash[..12];
+
+    private void TryDeleteTemporaryFile(string path, string operation)
+    {
+        try
+        {
+            File.Delete(path);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            _logger.LogWarning(
+                "Jellyfin SubNotify Web enhancer could not remove its {Operation} temp file; exception type {ExceptionType}",
+                operation,
+                exception.GetType().Name);
+        }
+    }
 
     private void SetState(bool installed, string code, string? hashPrefix) =>
         Volatile.Write(ref _current, new WebEnhancerState(installed, code, hashPrefix));

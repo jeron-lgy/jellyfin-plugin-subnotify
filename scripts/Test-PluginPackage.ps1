@@ -3,25 +3,32 @@ param(
     [Parameter(Mandatory = $true)]
     [string]$PackagePath,
 
-    [string]$ManifestPath = (Join-Path $PSScriptRoot '..\build.yaml')
+    [string]$ManifestPath = (Join-Path $PSScriptRoot '..\build.yaml'),
+
+    [ValidateSet('10.9', '10.10', '10.11')]
+    [string]$JellyfinAbi = '10.11'
 )
 
 $ErrorActionPreference = 'Stop'
 
 $resolvedPackage = (Resolve-Path -LiteralPath $PackagePath).Path
 $resolvedManifest = (Resolve-Path -LiteralPath $ManifestPath).Path
+$repositoryRoot = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')).Path
+$targetsPath = Join-Path $repositoryRoot 'build.targets.json'
+$buildTargets = Get-Content -LiteralPath $targetsPath -Raw | ConvertFrom-Json
+$target = @($buildTargets.targets | Where-Object { $_.jellyfinAbi -eq $JellyfinAbi })
+if ($target.Count -ne 1) {
+    throw "build.targets.json must contain exactly one Jellyfin $JellyfinAbi target."
+}
+
+$target = $target[0]
 $manifestLines = Get-Content -LiteralPath $resolvedManifest
 $nameLine = $manifestLines | Where-Object { $_ -match '^name:\s*"([^"]+)"\s*$' } | Select-Object -First 1
-$versionLine = $manifestLines | Where-Object { $_ -match '^version:\s*"([^"]+)"\s*$' } | Select-Object -First 1
 if ($null -eq $nameLine -or $nameLine -notmatch '^name:\s*"Jellyfin SubNotify"\s*$') {
     throw 'build.yaml does not declare the public plugin name Jellyfin SubNotify.'
 }
 
-if ($null -eq $versionLine -or $versionLine -notmatch '^version:\s*"([^"]+)"\s*$') {
-    throw 'build.yaml does not contain a quoted version.'
-}
-
-$expectedPackageName = "Jellyfin.SubNotify_$($Matches[1]).zip"
+$expectedPackageName = [string]$target.packageFile
 if ([System.IO.Path]::GetFileName($resolvedPackage) -ne $expectedPackageName) {
     throw "Package name must be $expectedPackageName."
 }

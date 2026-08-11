@@ -1,10 +1,15 @@
 using Jellyfin.Data.Enums;
 using MediaBrowser.Controller.Entities;
 using MediaBrowser.Controller.Library;
+#if JELLYFIN_LEGACY
+using JellyfinUser = Jellyfin.Data.Entities.User;
+#else
+using JellyfinUser = Jellyfin.Database.Implementations.Entities.User;
+#endif
 
 namespace Jellyfin.Plugin.Subscriptions.Core;
 
-/// <summary>Jellyfin 10.11.11 implementation of the media authorization queries.</summary>
+/// <summary>Jellyfin host implementation of the media authorization queries.</summary>
 public sealed class JellyfinMediaAccessQuery : IJellyfinMediaAccessQuery
 {
     private static readonly BaseItemKind[] ActorMediaKinds =
@@ -82,7 +87,7 @@ public sealed class JellyfinMediaAccessQuery : IJellyfinMediaAccessQuery
         return item is not null && item.IsVisibleStandalone(user);
     }
 
-    private bool TryGetUser(Guid userId, out Jellyfin.Database.Implementations.Entities.User user)
+    private bool TryGetUser(Guid userId, out JellyfinUser user)
     {
         user = _userManager.GetUserById(userId)!;
         return user is not null;
@@ -91,7 +96,7 @@ public sealed class JellyfinMediaAccessQuery : IJellyfinMediaAccessQuery
     private bool TryGetQueryScope(
         Guid userId,
         Guid? libraryId,
-        out Jellyfin.Database.Implementations.Entities.User user,
+        out JellyfinUser user,
         out Guid[] ancestorIds)
     {
         ancestorIds = [];
@@ -122,7 +127,7 @@ public sealed class JellyfinMediaAccessQuery : IJellyfinMediaAccessQuery
     }
 
     private bool HasAccessibleMedia(
-        Jellyfin.Database.Implementations.Entities.User user,
+        JellyfinUser user,
         Guid[] ancestorIds,
         BaseItemKind[] itemKinds,
         Guid[] personIds,
