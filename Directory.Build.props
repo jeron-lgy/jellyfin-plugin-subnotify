@@ -21,7 +21,7 @@
     <SubNotifyTargetFramework Condition="'$(JellyfinAbi)' == '10.11'">net9.0</SubNotifyTargetFramework>
     <JellyfinPackageVersion Condition="'$(JellyfinAbi)' == '10.9'">10.9.0</JellyfinPackageVersion>
     <JellyfinPackageVersion Condition="'$(JellyfinAbi)' == '10.10'">10.10.0</JellyfinPackageVersion>
-    <JellyfinPackageVersion Condition="'$(JellyfinAbi)' == '10.11'">10.11.0</JellyfinPackageVersion>
+    <JellyfinPackageVersion Condition="'$(JellyfinAbi)' == '10.11'">10.11.11</JellyfinPackageVersion>
     <SubNotifySqliteVersion Condition="'$(JellyfinAbi)' == '10.9'">8.0.4</SubNotifySqliteVersion>
     <SubNotifySqliteVersion Condition="'$(JellyfinAbi)' == '10.10'">8.0.10</SubNotifySqliteVersion>
     <SubNotifySqliteVersion Condition="'$(JellyfinAbi)' == '10.11'">9.0.11</SubNotifySqliteVersion>
